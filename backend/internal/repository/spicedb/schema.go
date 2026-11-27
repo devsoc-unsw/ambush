@@ -13,6 +13,7 @@ const (
 	typeRole = "ambush/role"
 
 	relOrg    = "org"
+	relParent = "parent"
 	relTeam   = "team"
 	relRole   = "role"
 	relHolder = "holder"

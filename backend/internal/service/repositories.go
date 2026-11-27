@@ -34,6 +34,8 @@ type RoleRepository interface {
 
 type TeamRelations interface {
 	LinkOrg(ctx context.Context, teamID, orgID uuid.UUID) error
+	LinkSubteam(ctx context.Context, teamID, orgID, parentID uuid.UUID) error
+	OrgOf(ctx context.Context, teamID uuid.UUID) (uuid.UUID, error)
 }
 
 type RoleRelations interface {

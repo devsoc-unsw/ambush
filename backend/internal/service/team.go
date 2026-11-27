@@ -21,8 +21,7 @@ func NewTeamService(
 	return &TeamService{orgs: orgs, teams: teams, links: links}
 }
 
-// AddTeam creates a team in orgID: the postgres row first, then team#org in
-// SpiceDB. If the SpiceDB write fails, the row is deleted again.
+// AddTeam creates a top-level team in orgID.
 func (s *TeamService) AddTeam(
 	ctx context.Context, orgID uuid.UUID, name string,
 ) (repository.Team, error) {
@@ -30,21 +29,68 @@ func (s *TeamService) AddTeam(
 	if name == "" {
 		return repository.Team{}, ErrEmptyName
 	}
+	if err := s.checkOrg(ctx, orgID); err != nil {
+		return repository.Team{}, err
+	}
+	return s.create(ctx, name, func(ctx context.Context, teamID uuid.UUID) error {
+		return s.links.LinkOrg(ctx, teamID, orgID)
+	})
+}
 
-	org, err := s.orgs.Get(ctx, orgID)
+// AddSubteam creates a team under parentID. The org comes from the parent, so
+// a subteam can't end up in a different org to its parent.
+func (s *TeamService) AddSubteam(
+	ctx context.Context, parentID uuid.UUID, name string,
+) (repository.Team, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return repository.Team{}, ErrEmptyName
+	}
+
+	parent, err := s.teams.Get(ctx, parentID)
 	if err != nil {
 		return repository.Team{}, err
 	}
-	if org.Archived() {
-		return repository.Team{}, ErrOrgArchived
+	if parent.Archived() {
+		return repository.Team{}, ErrTeamArchived
 	}
 
+	orgID, err := s.links.OrgOf(ctx, parentID)
+	if err != nil {
+		return repository.Team{}, err
+	}
+	if err := s.checkOrg(ctx, orgID); err != nil {
+		return repository.Team{}, err
+	}
+
+	return s.create(ctx, name, func(ctx context.Context, teamID uuid.UUID) error {
+		return s.links.LinkSubteam(ctx, teamID, orgID, parentID)
+	})
+}
+
+func (s *TeamService) checkOrg(ctx context.Context, orgID uuid.UUID) error {
+	org, err := s.orgs.Get(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if org.Archived() {
+		return ErrOrgArchived
+	}
+	return nil
+}
+
+// create writes the postgres row, then runs link to write the SpiceDB
+// relationships. If link fails, the row is deleted again.
+func (s *TeamService) create(
+	ctx context.Context,
+	name string,
+	link func(ctx context.Context, teamID uuid.UUID) error,
+) (repository.Team, error) {
 	team, err := s.teams.Create(ctx, uuid.New(), name)
 	if err != nil {
 		return repository.Team{}, err
 	}
-
-	if err := s.links.LinkOrg(ctx, team.ID, orgID); err != nil {
+	if err := link(ctx, team.ID); err != nil {
 		return repository.Team{}, rollback(ctx, err, func(ctx context.Context) error {
 			return s.teams.Delete(ctx, team.ID)
 		})

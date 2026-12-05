@@ -25,8 +25,9 @@ What is a Database pool?
 	back into the pool. If none are free it opens up a new connection point as long as
 	its under the pool limit.
 
-	Analogy: A database pool is like fleet of car hires. Building a new car for every ride
-	is expensive, sharing a single car for all rides forms large queues.
+	Analogy: A database pool is like fleet of car hires. Building
+	a new car for every ride is expensive, sharing a single car
+	for all rides forms large queues.
 */
 func main() {
 	ctx := context.Background()
@@ -36,7 +37,10 @@ func main() {
 	}
 	defer pool.Close()
 
-	spice, err := spicedb.NewClient(os.Getenv("SPICEDB_ENDPOINT"), os.Getenv("SPICEDB_PRESHARED_KEY"))
+	spice, err := spicedb.NewClient(
+		os.Getenv("SPICEDB_ENDPOINT"),
+		os.Getenv("SPICEDB_PRESHARED_KEY"),
+	)
 	if err != nil {
 		log.Fatalf("failed to create spicedb: %v", err)
 	}
@@ -45,9 +49,22 @@ func main() {
 	teamRepo := postgres.NewTeamRepo(pool)
 	roleRepo := postgres.NewRoleRepo(pool)
 
-	teamSvc := service.NewTeamService(orgRepo, teamRepo, spicedb.NewTeamRepo(spice))
-	roleSvc := service.NewRoleService(teamRepo, roleRepo, spicedb.NewRoleRepo(spice))
-	memberSvc := service.NewMembershipService(roleRepo, spicedb.NewMembershipRepo(spice))
+	teamSvc := service.NewTeamService(
+		orgRepo,
+		teamRepo,
+		spicedb.NewTeamRepo(spice),
+	)
+
+	roleSvc := service.NewRoleService(
+		teamRepo,
+		roleRepo,
+		spicedb.NewRoleRepo(spice),
+	)
+
+	memberSvc := service.NewMembershipService(
+		roleRepo,
+		spicedb.NewMembershipRepo(spice),
+	)
 
 	handler := jerk.NewHandler(teamSvc, roleSvc, memberSvc)
 

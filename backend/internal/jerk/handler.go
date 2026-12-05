@@ -25,6 +25,10 @@ type Handler struct {
 	memberships MembershipAdder
 }
 
-func NewHandler(teams TeamAdder, roles RoleAdder, memberships MembershipAdder) *Handler {
+func NewHandler(
+	teams TeamAdder,
+	roles RoleAdder,
+	memberships MembershipAdder,
+) *Handler {
 	return &Handler{teams: teams, roles: roles, memberships: memberships}
 }

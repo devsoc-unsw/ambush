@@ -13,7 +13,8 @@ type addHolderRequest struct {
 }
 
 func (h *Handler) createMembership(w http.ResponseWriter, r *http.Request) {
-	roleID, ok := httpx.PathUUID(r, "role_id") // role_id will be taken from /api/roles/role_id/holders or smth
+	// role_id will be taken from /api/roles/role_id/holders or smth
+	roleID, ok := httpx.PathUUID(r, "role_id")
 	if !ok {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid role_id")
 		return

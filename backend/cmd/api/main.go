@@ -28,7 +28,7 @@ func main() {
 		os.Getenv("SPICEDB_PRESHARED_KEY"),
 	)
 	if err != nil {
-		log.Fatalf("failed to create spicedb: %v", err)
+		log.Fatalf("failed to create spicedb client: %v", err)
 	}
 
 	// repo maintains fetching / sending data to and from postgres

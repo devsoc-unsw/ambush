@@ -1,4 +1,4 @@
-package jerk
+package krej
 
 import (
 	"backend/internal/httpx"
@@ -8,16 +8,21 @@ import (
 	"github.com/google/uuid"
 )
 
+// declared request structure for a role request for type safety
 type createRoleRequest struct {
 	Name string `json:"name"`
 }
 
+// declared response structure so types are checked at compile time
 type roleResponse struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 }
 
-func (h *Handler) createRole(w http.ResponseWriter, r *http.Request) {
+// createRole handles POST /api/teams/{team_id}/roles by creating a new
+// role for a specified team, returning the role id and name
+func (h *RoleHandler) createRole(w http.ResponseWriter, r *http.Request) {
+	//takes team_id from /api/teams/{team_id}/roles
 	teamID, ok := httpx.PathUUID(r, "team_id")
 	if !ok {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid team_id")

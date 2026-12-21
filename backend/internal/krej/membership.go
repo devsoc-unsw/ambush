@@ -1,4 +1,4 @@
-package jerk
+package krej
 
 import (
 	"backend/internal/httpx"
@@ -8,12 +8,16 @@ import (
 	"github.com/google/uuid"
 )
 
+// declared request structure for a holder request for type safety
 type addHolderRequest struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-func (h *Handler) createMembership(w http.ResponseWriter, r *http.Request) {
-	// role_id will be taken from /api/roles/role_id/holders or smth
+// createMembership handles POST /api/roles/{role_id}/holders by making the
+// user in the body a holder of the role.
+func (h *MembershipHandler) createMembership(w http.ResponseWriter, r *http.Request) {
+
+	// takes role_id from /api/roles/{role_id}/holders
 	roleID, ok := httpx.PathUUID(r, "role_id")
 	if !ok {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid role_id")
@@ -32,11 +36,13 @@ func (h *Handler) createMembership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// AddMembership takes userID first, then roleID
+	// call membership service
 	err = h.memberships.AddMembership(r.Context(), req.UserID, roleID)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
+
+	// return nothing (success)
 	w.WriteHeader(http.StatusNoContent)
 }

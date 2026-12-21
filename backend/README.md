@@ -9,7 +9,7 @@ management, and the actual metadata of these memberships.
 
 Thus, AMBUSH owns two domains in particular:
 
-**1. Joint Executive Role Keeper (JERK)**
+**1. Kratos Role & Executive Junction (KREJ)**
 
 Frontend-facing API for society executive membership management, expected to be
 used by the admin of AMBUSH. Handles the assignment of new executives to this

@@ -1,0 +1,278 @@
+package krej
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"backend/internal/repository"
+	"backend/internal/service"
+
+	"github.com/google/uuid"
+)
+
+// This file mainly tests handler-level functions, it does not
+// test service and repository logic.
+// It ensures that:
+//  - bad input gets a 400 without reaching the service
+//  - each service error becomes the right status
+//  - membership IDs aren't swapped
+
+// these fakes stand in for the real service. It returns whatever the test
+// case sets and records what the handler passed in, so the test runs without
+// Postgres or SpiceDB.
+type fakeTeams struct {
+	team repository.Team
+	err  error
+
+	called   bool
+	gotOrgID uuid.UUID
+	gotName  string
+}
+
+type fakeRole struct {
+	role      repository.Role
+	err       error
+	called    bool
+	gotName   string
+	gotTeamID uuid.UUID
+}
+
+type fakeMemberships struct {
+	err error
+
+	called    bool
+	gotUserID uuid.UUID
+	gotRoleID uuid.UUID
+}
+
+// Fake service logic records what it was called with and returns
+// what the test needs.
+func (f *fakeRole) AddRole(
+	_ context.Context, teamID uuid.UUID, name string,
+) (repository.Role, error) {
+	f.called, f.gotTeamID, f.gotName = true, teamID, name
+	return f.role, f.err
+}
+
+func (f *fakeTeams) AddTeam(
+	_ context.Context, orgID uuid.UUID, name string,
+) (repository.Team, error) {
+	f.called, f.gotOrgID, f.gotName = true, orgID, name
+	return f.team, f.err
+}
+
+func (f *fakeMemberships) AddMembership(
+	_ context.Context, userID, roleID uuid.UUID,
+) error {
+	f.called, f.gotUserID, f.gotRoleID = true, userID, roleID
+	return f.err
+}
+
+func TestCreateRole(t *testing.T) {
+	teamID := uuid.New()
+	roleID := uuid.New()
+	validTeam := teamID.String()
+	body := `{"name":"WarchestDepartmentLead"}`
+	errUnknown := errors.New("spicedb unreachable")
+
+	// test cases and structure
+	tests := []struct {
+		name   string
+		teamID string // value of team id in path
+		body   string
+		svcErr error // what the service returns
+		want   int   // HTTP status
+	}{
+		{"created", validTeam, body, nil, http.StatusCreated},
+		{"invalid team_id", "random", body, nil, http.StatusBadRequest},
+		{"invalid json", validTeam, `{`, nil, http.StatusBadRequest},
+		{"empty name", validTeam, `{"name":""}`, service.ErrEmptyName, http.StatusBadRequest},
+		{"team not found", validTeam, body, repository.ErrTeamNotFound, http.StatusNotFound},
+		{"org archived", validTeam, body, service.ErrOrgArchived, http.StatusConflict},
+		{"team archived", validTeam, body, service.ErrTeamArchived, http.StatusConflict},
+		{"unexpected error", validTeam, body, errUnknown, http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			//mimics fake role service
+			fake := &fakeRole{role: repository.Role{ID: roleID, Name: "WarchestDepartmentLead"}}
+			fake.err = tc.svcErr
+			h := NewRoleHandler(fake)
+
+			url := "/api/orgs/" + tc.teamID + "/teams"
+			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
+			// Set {team_id} in url params
+			req.SetPathValue("team_id", tc.teamID)
+			rec := httptest.NewRecorder()
+
+			h.createRole(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
+			}
+
+			// bad input rejected before service is called
+			if tc.svcErr == nil && tc.want == http.StatusBadRequest && fake.called {
+				t.Error("service was called for a request that should fail early")
+			}
+
+			if tc.want != http.StatusCreated {
+				return
+			}
+
+			// Success case
+			if fake.gotTeamID != teamID || fake.gotName != "WarchestDepartmentLead" {
+				t.Errorf("service got (%s, %q), want (%s, %q)",
+					fake.gotTeamID, fake.gotName, teamID, "WarchestDepartmentLead")
+			}
+			var got roleResponse
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if got.ID != roleID || got.Name != "WarchestDepartmentLead" {
+				t.Errorf("response = %+v, want id %s and name WarchestDepartmentLead", got, roleID)
+			}
+		})
+	}
+}
+
+// TestCreateTeam checks the status code createTeam sends for each outcome, and
+// that a successful request passes the right org and name to the service.
+func TestCreateTeam(t *testing.T) {
+	orgID, teamID := uuid.New(), uuid.New()
+	validOrg := orgID.String()
+	body := `{"name":"eng"}`
+	errUnknown := errors.New("spicedb unreachable")
+
+	tests := []struct {
+		name   string
+		orgID  string
+		body   string
+		svcErr error
+		want   int
+	}{
+		{"created", validOrg, body, nil, http.StatusCreated},
+		{"invalid org_id", "not-a-uuid", body, nil, http.StatusBadRequest},
+		{"nil org_id", uuid.Nil.String(), body, nil, http.StatusBadRequest},
+		{"bad json", validOrg, `{`, nil, http.StatusBadRequest},
+		{"empty name", validOrg, `{"name":""}`, service.ErrEmptyName, http.StatusBadRequest},
+		{"org not found", validOrg, body, repository.ErrOrgNotFound, http.StatusNotFound},
+		{"org archived", validOrg, body, service.ErrOrgArchived, http.StatusConflict},
+		{"unexpected error", validOrg, body, errUnknown, http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// mimics fake team service
+			fake := &fakeTeams{team: repository.Team{ID: teamID, Name: "eng"}}
+			fake.err = tc.svcErr
+			h := NewTeamHandler(fake)
+
+			url := "/api/orgs/" + tc.orgID + "/teams"
+			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
+			// Set {org_id} in url params
+			req.SetPathValue("org_id", tc.orgID)
+			rec := httptest.NewRecorder()
+
+			h.createTeam(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
+			}
+
+			// bad input rejected before service is called
+			if tc.svcErr == nil && tc.want == http.StatusBadRequest && fake.called {
+				t.Error("service was called for a request that should fail early")
+			}
+			if tc.want != http.StatusCreated {
+				return
+			}
+
+			// Success case
+			if fake.gotOrgID != orgID || fake.gotName != "eng" {
+				t.Errorf("service got (%s, %q), want (%s, %q)",
+					fake.gotOrgID, fake.gotName, orgID, "eng")
+			}
+
+			var got teamResponse
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if got.ID != teamID || got.Name != "eng" {
+				t.Errorf("response = %+v, want id %s and name eng", got, teamID)
+			}
+		})
+	}
+}
+
+func TestCreateMembership(t *testing.T) {
+	roleID, userID := uuid.New(), uuid.New()
+	role := roleID.String()
+	body := `{"user_id":"` + userID.String() + `"}`
+	nilUser := `{"user_id":"` + uuid.Nil.String() + `"}`
+	errUnknown := errors.New("spicedb unreachable")
+
+	tests := []struct {
+		name   string
+		roleID string
+		body   string
+		svcErr error
+		want   int
+	}{
+		{"added", role, body, nil, http.StatusNoContent},
+		{"invalid role_id", "not-a-uuid", body, nil, http.StatusBadRequest},
+		{"nil role_id", uuid.Nil.String(), body, nil, http.StatusBadRequest},
+		{"bad json", role, `{`, nil, http.StatusBadRequest},
+		{"missing user_id", role, `{}`, nil, http.StatusBadRequest},
+		{"nil user_id", role, nilUser, nil, http.StatusBadRequest},
+		{"invalid user_id", role, `{"user_id":"nope"}`, nil, http.StatusBadRequest},
+		{"role not found", role, body, repository.ErrRoleNotFound, http.StatusNotFound},
+		{"role archived", role, body, service.ErrRoleArchived, http.StatusConflict},
+		// the user already holds this role
+		{"duplicate", role, body, repository.ErrAlreadyMember, http.StatusConflict},
+		{"unexpected error", role, body, errUnknown, http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeMemberships{err: tc.svcErr}
+			h := NewMembershipHandler(fake)
+
+			url := "/api/roles/" + tc.roleID + "/holders"
+			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
+			// The router normally fills in {role_id}, but we set it ourselves here
+			req.SetPathValue("role_id", tc.roleID)
+			rec := httptest.NewRecorder()
+
+			h.createMembership(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
+			}
+
+			// bad input rejected before the service is called
+			if tc.svcErr == nil && tc.want == http.StatusBadRequest && fake.called {
+				t.Error("service was called for a request that should fail early")
+			}
+			if tc.want != http.StatusNoContent {
+				return
+			}
+
+			// On success the IDs must reach the service the right way:
+			// AddMembership takes the user first, then the role
+			if fake.gotUserID != userID || fake.gotRoleID != roleID {
+				t.Errorf("service got (user %s, role %s), want (user %s, role %s)",
+					fake.gotUserID, fake.gotRoleID, userID, roleID)
+			}
+			if rec.Body.Len() != 0 {
+				t.Errorf("204 response has a body: %s", rec.Body)
+			}
+		})
+	}
+}

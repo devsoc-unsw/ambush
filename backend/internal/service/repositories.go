@@ -1,3 +1,5 @@
+// Package service holds the rules for changing orgs,
+// teams and roles, and keeps Postgres and SpiceDB in sync.
 package service
 
 import (

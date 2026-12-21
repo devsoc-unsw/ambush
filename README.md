@@ -47,7 +47,7 @@ docker compose down
 
 In the dev shell: `cd frontend` then `bun run dev` (port 3000), `bun run lint` for lint, and `bun run test` for tests (test files need the suffix `.test.ts`).
 
-For the backend: `cd backend` then `go run .` (see `backend/db/README.md` for the sqlc/goose/pgx database workflow).
+For the backend: `cd backend` then `go run ./cmd/api` (see `backend/db/README.md` for the sqlc/goose/pgx database workflow).
 
 ### Services and ports
 

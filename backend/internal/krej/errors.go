@@ -1,4 +1,4 @@
-package jerk
+package krej
 
 import (
 	"errors"
@@ -10,6 +10,8 @@ import (
 	"backend/internal/service"
 )
 
+// writeServiceERror writes the HTTP status for an error
+// from the service layer
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
 	// No name given
@@ -20,7 +22,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		errors.Is(err, repository.ErrTeamNotFound),
 		errors.Is(err, repository.ErrRoleNotFound):
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
-	// Archived subjects
+	// Archived subjects or already a member
 	case errors.Is(err, service.ErrOrgArchived),
 		errors.Is(err, service.ErrTeamArchived),
 		errors.Is(err, service.ErrRoleArchived),

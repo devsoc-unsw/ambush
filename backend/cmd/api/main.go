@@ -1,7 +1,7 @@
 package main
 
 import (
-	"backend/internal/jerk"
+	"backend/internal/krej"
 	"backend/internal/repository/postgres"
 	"backend/internal/repository/spicedb"
 	"backend/internal/service"
@@ -14,23 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-/*
-Pass in dbpool with dbpool as a struct fakeOrgs to allow testing
-without actually requiring a real postgres instance
-
-What is a Database pool?
-
-	A database pool contains multiple connections points in which a query
-	can go to and occupy a single connection point, perform the query and then release
-	back into the pool. If none are free it opens up a new connection point as long as
-	its under the pool limit.
-
-	Analogy: A database pool is like fleet of car hires. Building
-	a new car for every ride is expensive, sharing a single car
-	for all rides forms large queues.
-*/
 func main() {
 	ctx := context.Background()
+	// creates a db pool
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		log.Fatalf("failed to create pool: %v", err)
@@ -45,10 +31,12 @@ func main() {
 		log.Fatalf("failed to create spicedb: %v", err)
 	}
 
+	// repo maintains fetching / sending data to and from postgres
 	orgRepo := postgres.NewOrgRepo(pool)
 	teamRepo := postgres.NewTeamRepo(pool)
 	roleRepo := postgres.NewRoleRepo(pool)
 
+	// service makes calls to repo
 	teamSvc := service.NewTeamService(
 		orgRepo,
 		teamRepo,
@@ -66,11 +54,14 @@ func main() {
 		spicedb.NewMembershipRepo(spice),
 	)
 
-	handler := jerk.NewHandler(teamSvc, roleSvc, memberSvc)
-
+	// initialise server with handlers
 	srv := &http.Server{
-		Addr:              ":8080",
-		Handler:           jerk.Routes(handler),
+		Addr: ":8080",
+		Handler: krej.Routes(
+			krej.NewTeamHandler(teamSvc),
+			krej.NewRoleHandler(roleSvc),
+			krej.NewMembershipHandler(memberSvc),
+		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Println("listening on :8080")

@@ -76,8 +76,10 @@ func (f *fakeMemberships) AddMembership(
 func TestCreateRole(t *testing.T) {
 	teamID := uuid.New()
 	roleID := uuid.New()
-	validTeam := teamID.String()
-	body := `{"name":"WarchestDepartmentLead"}`
+	team := teamID.String()
+	const roleName = "WarchestDepartmentLead"
+	body := `{"name":"` + roleName + `"}`
+	noName := `{"name":""}`
 	errUnknown := errors.New("spicedb unreachable")
 
 	// test cases and structure
@@ -88,20 +90,21 @@ func TestCreateRole(t *testing.T) {
 		svcErr error // what the service returns
 		want   int   // HTTP status
 	}{
-		{"created", validTeam, body, nil, http.StatusCreated},
+		{"created", team, body, nil, http.StatusCreated},
 		{"invalid team_id", "random", body, nil, http.StatusBadRequest},
-		{"invalid json", validTeam, `{`, nil, http.StatusBadRequest},
-		{"empty name", validTeam, `{"name":""}`, service.ErrEmptyName, http.StatusBadRequest},
-		{"team not found", validTeam, body, repository.ErrTeamNotFound, http.StatusNotFound},
-		{"org archived", validTeam, body, service.ErrOrgArchived, http.StatusConflict},
-		{"team archived", validTeam, body, service.ErrTeamArchived, http.StatusConflict},
-		{"unexpected error", validTeam, body, errUnknown, http.StatusInternalServerError},
+		{"nil team_id", uuid.Nil.String(), body, nil, http.StatusBadRequest},
+		{"invalid json", team, `{`, nil, http.StatusBadRequest},
+		{"empty name", team, noName, service.ErrEmptyName, http.StatusBadRequest},
+		{"team not found", team, body, repository.ErrTeamNotFound, http.StatusNotFound},
+		{"org archived", team, body, service.ErrOrgArchived, http.StatusConflict},
+		{"team archived", team, body, service.ErrTeamArchived, http.StatusConflict},
+		{"unexpected error", team, body, errUnknown, http.StatusInternalServerError},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			//mimics fake role service
-			fake := &fakeRole{role: repository.Role{ID: roleID, Name: "WarchestDepartmentLead"}}
+			fake := &fakeRole{role: repository.Role{ID: roleID, Name: roleName}}
 			fake.err = tc.svcErr
 			h := NewRoleHandler(fake)
 
@@ -127,16 +130,17 @@ func TestCreateRole(t *testing.T) {
 			}
 
 			// Success case
-			if fake.gotTeamID != teamID || fake.gotName != "WarchestDepartmentLead" {
+			if fake.gotTeamID != teamID || fake.gotName != roleName {
 				t.Errorf("service got (%s, %q), want (%s, %q)",
-					fake.gotTeamID, fake.gotName, teamID, "WarchestDepartmentLead")
+					fake.gotTeamID, fake.gotName, teamID, roleName)
 			}
 			var got roleResponse
 			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 				t.Fatalf("decode response: %v", err)
 			}
-			if got.ID != roleID || got.Name != "WarchestDepartmentLead" {
-				t.Errorf("response = %+v, want id %s and name WarchestDepartmentLead", got, roleID)
+			if got.ID != roleID || got.Name != roleName {
+				t.Errorf("response = %+v, want id %s and name %s",
+					got, roleID, roleName)
 			}
 		})
 	}
@@ -146,8 +150,9 @@ func TestCreateRole(t *testing.T) {
 // that a successful request passes the right org and name to the service.
 func TestCreateTeam(t *testing.T) {
 	orgID, teamID := uuid.New(), uuid.New()
-	validOrg := orgID.String()
+	org := orgID.String()
 	body := `{"name":"eng"}`
+	noName := `{"name":""}`
 	errUnknown := errors.New("spicedb unreachable")
 
 	tests := []struct {
@@ -157,14 +162,14 @@ func TestCreateTeam(t *testing.T) {
 		svcErr error
 		want   int
 	}{
-		{"created", validOrg, body, nil, http.StatusCreated},
+		{"created", org, body, nil, http.StatusCreated},
 		{"invalid org_id", "not-a-uuid", body, nil, http.StatusBadRequest},
 		{"nil org_id", uuid.Nil.String(), body, nil, http.StatusBadRequest},
-		{"bad json", validOrg, `{`, nil, http.StatusBadRequest},
-		{"empty name", validOrg, `{"name":""}`, service.ErrEmptyName, http.StatusBadRequest},
-		{"org not found", validOrg, body, repository.ErrOrgNotFound, http.StatusNotFound},
-		{"org archived", validOrg, body, service.ErrOrgArchived, http.StatusConflict},
-		{"unexpected error", validOrg, body, errUnknown, http.StatusInternalServerError},
+		{"bad json", org, `{`, nil, http.StatusBadRequest},
+		{"empty name", org, noName, service.ErrEmptyName, http.StatusBadRequest},
+		{"org not found", org, body, repository.ErrOrgNotFound, http.StatusNotFound},
+		{"org archived", org, body, service.ErrOrgArchived, http.StatusConflict},
+		{"unexpected error", org, body, errUnknown, http.StatusInternalServerError},
 	}
 
 	for _, tc := range tests {

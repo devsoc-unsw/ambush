@@ -1,43 +1,58 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	ambushv1 "backend/gen/ambush/v1"
+	"backend/internal/grpcapi"
 	"backend/internal/krej"
 	"backend/internal/repository/postgres"
 	"backend/internal/repository/spicedb"
 	"backend/internal/service"
-	"context"
-	"log"
-	"net/http"
-	"os"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/reflection"
+)
+
+// HTTP serves every endpoint. gRPC serves only ListUserTeams.
+const (
+	httpAddr = ":8080"
+	grpcAddr = ":8067"
 )
 
 func main() {
-	ctx := context.Background()
-	// creates a db pool
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	ctx, stop := signal.NotifyContext(
+		context.Background(), os.Interrupt, syscall.SIGTERM,
+	)
+	defer stop()
+
+	pool, err := pgxpool.New(ctx, mustEnv("DATABASE_URL"))
 	if err != nil {
-		log.Fatalf("failed to create pool: %v", err)
+		log.Fatalf("postgres: %v", err)
 	}
 	defer pool.Close()
 
 	spice, err := spicedb.NewClient(
-		os.Getenv("SPICEDB_ENDPOINT"),
-		os.Getenv("SPICEDB_PRESHARED_KEY"),
+		mustEnv("SPICEDB_ENDPOINT"), mustEnv("SPICEDB_PRESHARED_KEY"),
 	)
 	if err != nil {
-		log.Fatalf("failed to create spicedb client: %v", err)
+		log.Fatalf("spicedb: %v", err)
 	}
 
-	// repo maintains fetching / sending data to and from postgres
 	orgRepo := postgres.NewOrgRepo(pool)
 	teamRepo := postgres.NewTeamRepo(pool)
 	roleRepo := postgres.NewRoleRepo(pool)
 	archives := spicedb.NewArchiveRepo(spice)
 
-	// service makes calls to repo
 	teamSvc := service.NewTeamService(
 		orgRepo,
 		teamRepo,
@@ -58,9 +73,9 @@ func main() {
 		archives,
 	)
 
-	// initialise server with handlers
-	srv := &http.Server{
-		Addr: ":8080",
+	// HTTP: the full API.
+	httpSrv := &http.Server{
+		Addr: httpAddr,
 		Handler: krej.Routes(
 			krej.NewTeamHandler(teamSvc),
 			krej.NewRoleHandler(roleSvc),
@@ -68,6 +83,49 @@ func main() {
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	log.Println("listening on :8080")
-	log.Fatal(srv.ListenAndServe())
+
+	// gRPC: only ListUserTeams.
+	grpcSrv := grpc.NewServer()
+	ambushv1.RegisterTeamServiceServer(grpcSrv, grpcapi.NewTeamController(teamSvc))
+	reflection.Register(grpcSrv)
+
+	lis, err := net.Listen("tcp", grpcAddr)
+	if err != nil {
+		log.Fatalf("listen %s: %v", grpcAddr, err)
+	}
+
+	// Run both servers. Whichever stops first (or a signal) shuts down both.
+	errc := make(chan error, 2)
+	go func() {
+		log.Printf("http listening on %s", httpAddr)
+		if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			errc <- err
+		}
+	}()
+	go func() {
+		log.Printf("grpc listening on %s", grpcAddr)
+		errc <- grpcSrv.Serve(lis)
+	}()
+
+	select {
+	case <-ctx.Done():
+		log.Print("shutting down")
+	case err := <-errc:
+		log.Printf("server stopped: %v", err)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("http shutdown: %v", err)
+	}
+	grpcSrv.GracefulStop()
+}
+
+func mustEnv(key string) string {
+	v := os.Getenv(key)
+	if v == "" {
+		log.Fatalf("%s is not set", key)
+	}
+	return v
 }

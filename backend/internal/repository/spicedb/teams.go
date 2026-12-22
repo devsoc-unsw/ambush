@@ -86,3 +86,37 @@ func (r *TeamRepo) OrgOf(ctx context.Context, teamID uuid.UUID) (uuid.UUID, erro
 	}
 	return orgID, nil
 }
+
+// TeamsOf returns the ids of every team where userID has the member
+// permission, i.e. currently holds one of the team's roles. The schema leaves
+// out archived roles and teams. Reads may be slightly stale (SpiceDB's default
+// consistency), which is fine for a read-only lookup.
+func (r *TeamRepo) TeamsOf(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := r.c.LookupResources(ctx, &v1.LookupResourcesRequest{
+		ResourceObjectType: typeTeam,
+		Permission:         permMember,
+		Subject:            &v1.SubjectReference{Object: object(typeUser, userID)},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("lookup user teams: %w", err)
+	}
+
+	var ids []uuid.UUID
+	for {
+		resp, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return ids, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lookup user teams: %w", err)
+		}
+		id, err := uuid.Parse(resp.GetResourceObjectId())
+		if err != nil {
+			return nil, fmt.Errorf("team id %q: %w", resp.GetResourceObjectId(), err)
+		}
+		ids = append(ids, id)
+	}
+}

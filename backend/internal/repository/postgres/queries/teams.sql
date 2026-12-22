@@ -10,3 +10,8 @@ RETURNING *;
 -- name: DeleteTeam :exec
 DELETE FROM teams
 WHERE id = $1;
+
+-- name: ListTeamsByIDs :many
+SELECT * FROM teams
+WHERE id = ANY(@ids::uuid[])
+ORDER BY name;

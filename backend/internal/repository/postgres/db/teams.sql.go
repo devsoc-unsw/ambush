@@ -62,3 +62,35 @@ func (q *Queries) GetTeam(ctx context.Context, id uuid.UUID) (Team, error) {
 	)
 	return i, err
 }
+
+const listTeamsByIDs = `-- name: ListTeamsByIDs :many
+SELECT id, name, created_at, updated_at, archived_at FROM teams
+WHERE id = ANY($1::uuid[])
+ORDER BY name
+`
+
+func (q *Queries) ListTeamsByIDs(ctx context.Context, ids []uuid.UUID) ([]Team, error) {
+	rows, err := q.db.Query(ctx, listTeamsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Team
+	for rows.Next() {
+		var i Team
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

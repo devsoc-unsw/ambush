@@ -47,3 +47,34 @@ func (h *TeamHandler) createTeam(w http.ResponseWriter, r *http.Request) {
 	// return success
 	httpx.WriteJSON(w, http.StatusCreated, teamResponse{ID: team.ID, Name: team.Name})
 }
+
+// response structure for a list of teams. Teams is never null, so a user
+// with no teams gets {"teams": []}
+type listTeamsResponse struct {
+	Teams []teamResponse `json:"teams"`
+}
+
+// listUserTeams handles GET api/users/{user_id}/teams by returning the teams
+// the user currently holds a role in. A user with no teams gets an empty
+// list, not a 404: users live in Kratos, so ambush can't tell an unknown
+// user from one with no roles.
+func (h *TeamHandler) listUserTeams(w http.ResponseWriter, r *http.Request) {
+	// takes user_id from api/users/{user_id}/teams
+	userID, ok := httpx.PathUUID(r, "user_id")
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid user_id")
+		return
+	}
+
+	teams, err := h.teams.ListUserTeams(r.Context(), userID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	resp := listTeamsResponse{Teams: make([]teamResponse, len(teams))}
+	for i, t := range teams {
+		resp.Teams[i] = teamResponse{ID: t.ID, Name: t.Name}
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
+}

@@ -21,6 +21,7 @@ type OrgRepository interface {
 type TeamRepository interface {
 	Get(ctx context.Context, id uuid.UUID) (repository.Team, error)
 	Create(ctx context.Context, id uuid.UUID, name string) (repository.Team, error)
+	List(ctx context.Context, ids []uuid.UUID) ([]repository.Team, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
@@ -36,6 +37,7 @@ type TeamRelations interface {
 	LinkOrg(ctx context.Context, teamID, orgID uuid.UUID) error
 	LinkSubteam(ctx context.Context, teamID, orgID, parentID uuid.UUID) error
 	OrgOf(ctx context.Context, teamID uuid.UUID) (uuid.UUID, error)
+	TeamsOf(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 }
 
 type RoleRelations interface {

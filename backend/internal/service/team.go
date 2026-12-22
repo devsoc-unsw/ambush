@@ -72,6 +72,22 @@ func (s *TeamService) AddSubteam(
 	})
 }
 
+// ListUserTeams returns the teams userID belongs to, ordered by name. SpiceDB
+// decides membership; postgres fills in the names. A user with no teams (or
+// one ambush has never seen, since users live in Kratos) gets an empty list.
+func (s *TeamService) ListUserTeams(
+	ctx context.Context, userID uuid.UUID,
+) ([]repository.Team, error) {
+	ids, err := s.links.TeamsOf(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return []repository.Team{}, nil
+	}
+	return s.teams.List(ctx, ids)
+}
+
 // checkOrg checks the org exists (postgres) and isn't archived (SpiceDB).
 func (s *TeamService) checkOrg(ctx context.Context, orgID uuid.UUID) error {
 	if _, err := s.orgs.Get(ctx, orgID); err != nil {

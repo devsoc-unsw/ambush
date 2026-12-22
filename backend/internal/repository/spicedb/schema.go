@@ -18,6 +18,7 @@ const (
 	relRole   = "role"
 	relHolder = "holder"
 
+	permMember     = "member"
 	permIsArchived = "is_archived"
 )
 

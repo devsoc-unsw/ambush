@@ -32,6 +32,10 @@ type fakeTeams struct {
 	called   bool
 	gotOrgID uuid.UUID
 	gotName  string
+
+	// for ListUserTeams
+	teams     []repository.Team
+	gotUserID uuid.UUID
 }
 
 type fakeRole struct {
@@ -64,6 +68,13 @@ func (f *fakeTeams) AddTeam(
 ) (repository.Team, error) {
 	f.called, f.gotOrgID, f.gotName = true, orgID, name
 	return f.team, f.err
+}
+
+func (f *fakeTeams) ListUserTeams(
+	_ context.Context, userID uuid.UUID,
+) ([]repository.Team, error) {
+	f.called, f.gotUserID = true, userID
+	return f.teams, f.err
 }
 
 func (f *fakeMemberships) AddMembership(
@@ -277,6 +288,73 @@ func TestCreateMembership(t *testing.T) {
 			}
 			if rec.Body.Len() != 0 {
 				t.Errorf("204 response has a body: %s", rec.Body)
+			}
+		})
+	}
+}
+
+// TestListUserTeams checks bad user ids are rejected before the service, that
+// no teams encodes as [] rather than null, and that teams come back in the
+// order the service gave them.
+func TestListUserTeams(t *testing.T) {
+	userID := uuid.New()
+	alpha := repository.Team{ID: uuid.New(), Name: "alpha"}
+	bravo := repository.Team{ID: uuid.New(), Name: "bravo"}
+	errUnknown := errors.New("spicedb unreachable")
+
+	tests := []struct {
+		name     string
+		userID   string
+		teams    []repository.Team
+		svcErr   error
+		want     int
+		wantBody string
+	}{
+		{"two teams", userID.String(), []repository.Team{alpha, bravo}, nil, http.StatusOK, ""},
+		{"no teams", userID.String(), []repository.Team{}, nil, http.StatusOK, `{"teams":[]}` + "\n"},
+		{"invalid user_id", "not-a-uuid", nil, nil, http.StatusBadRequest, ""},
+		{"nil user_id", uuid.Nil.String(), nil, nil, http.StatusBadRequest, ""},
+		{"unexpected error", userID.String(), nil, errUnknown, http.StatusInternalServerError, ""},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeTeams{teams: tc.teams, err: tc.svcErr}
+			h := NewTeamHandler(fake)
+
+			req := httptest.NewRequest(http.MethodGet, "/api/users/"+tc.userID+"/teams", nil)
+			req.SetPathValue("user_id", tc.userID)
+			rec := httptest.NewRecorder()
+
+			h.listUserTeams(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
+			}
+			if tc.want == http.StatusBadRequest && fake.called {
+				t.Error("service was called for a request that should fail early")
+			}
+			if tc.want != http.StatusOK {
+				return
+			}
+			if fake.gotUserID != userID {
+				t.Errorf("service got user %s, want %s", fake.gotUserID, userID)
+			}
+			if tc.wantBody != "" {
+				if rec.Body.String() != tc.wantBody {
+					t.Errorf("body = %q, want %q", rec.Body.String(), tc.wantBody)
+				}
+				return
+			}
+
+			var got listTeamsResponse
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if len(got.Teams) != 2 ||
+				got.Teams[0] != (teamResponse{ID: alpha.ID, Name: alpha.Name}) ||
+				got.Teams[1] != (teamResponse{ID: bravo.ID, Name: bravo.Name}) {
+				t.Errorf("teams = %+v, want [alpha bravo] in that order", got.Teams)
 			}
 		})
 	}

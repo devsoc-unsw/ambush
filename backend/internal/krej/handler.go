@@ -12,6 +12,7 @@ import (
 // main.go passes the real services while tests pass the fakes.
 type TeamService interface {
 	AddTeam(ctx context.Context, orgID uuid.UUID, name string) (repository.Team, error)
+	ListUserTeams(ctx context.Context, userID uuid.UUID) ([]repository.Team, error)
 }
 
 type RoleService interface {

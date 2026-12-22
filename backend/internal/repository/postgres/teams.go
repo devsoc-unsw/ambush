@@ -42,6 +42,22 @@ func (r *TeamRepo) Create(
 	return toTeam(row), nil
 }
 
+// List returns the teams with the given ids, ordered by name. Ids with no row
+// are skipped rather than reported.
+func (r *TeamRepo) List(
+	ctx context.Context, ids []uuid.UUID,
+) ([]repository.Team, error) {
+	rows, err := r.q.ListTeamsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list teams: %w", err)
+	}
+	teams := make([]repository.Team, len(rows))
+	for i, row := range rows {
+		teams[i] = toTeam(row)
+	}
+	return teams, nil
+}
+
 func (r *TeamRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	if err := r.q.DeleteTeam(ctx, id); err != nil {
 		return fmt.Errorf("delete team %s: %w", id, err)

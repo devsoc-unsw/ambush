@@ -22,27 +22,21 @@ type Org struct {
 	Slug       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time
+	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
 }
-
-func (o Org) Archived() bool { return o.ArchivedAt != nil }
 
 type Team struct {
 	ID         uuid.UUID
 	Name       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time
+	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
 }
-
-func (t Team) Archived() bool { return t.ArchivedAt != nil }
 
 type Role struct {
 	ID         uuid.UUID
 	Name       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time
+	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
 }
-
-func (r Role) Archived() bool { return r.ArchivedAt != nil }

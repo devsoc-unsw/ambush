@@ -61,6 +61,15 @@ jobs:
       - name: Install Go Dependencies
         run: go mod download
 
+      # Checks the schema parses and that its assertions hold (archiving
+      # cascades and hides holders, membership is direct-only, etc.)
+      - name: Validate SpiceDB Schema
+        run: >-
+          docker run --rm
+          -v "$PWD/internal/repository/spicedb:/schema:ro"
+          authzed/zed:v1.2.1
+          validate /schema/ambush.validation.yaml
+
       - name: Check Go Lint
         uses: golangci/golangci-lint-action@v9
         with:

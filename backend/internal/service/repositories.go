@@ -42,6 +42,14 @@ type RoleRelations interface {
 	LinkTeam(ctx context.Context, roleID, teamID uuid.UUID) error
 }
 
+// Archives reads archive state from SpiceDB, which owns it. Each check
+// includes archives inherited from an org or parent team.
+type Archives interface {
+	OrgArchived(ctx context.Context, id uuid.UUID) (bool, error)
+	TeamArchived(ctx context.Context, id uuid.UUID) (bool, error)
+	RoleArchived(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
 type MembershipRepository interface {
 	AddHolder(ctx context.Context, roleID, userID uuid.UUID) error
 }

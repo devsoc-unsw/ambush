@@ -17,6 +17,8 @@ const (
 	relTeam   = "team"
 	relRole   = "role"
 	relHolder = "holder"
+
+	permIsArchived = "is_archived"
 )
 
 func object(objectType string, id uuid.UUID) *v1.ObjectReference {

@@ -10,15 +10,16 @@ import (
 )
 
 type RoleService struct {
-	teams TeamRepository
-	roles RoleRepository
-	links RoleRelations
+	teams    TeamRepository
+	roles    RoleRepository
+	links    RoleRelations
+	archives Archives
 }
 
 func NewRoleService(
-	teams TeamRepository, roles RoleRepository, links RoleRelations,
+	teams TeamRepository, roles RoleRepository, links RoleRelations, archives Archives,
 ) *RoleService {
-	return &RoleService{teams: teams, roles: roles, links: links}
+	return &RoleService{teams: teams, roles: roles, links: links, archives: archives}
 }
 
 // AddRole creates a role in teamID: the postgres row first, then role#team and
@@ -31,11 +32,15 @@ func (s *RoleService) AddRole(
 		return repository.Role{}, ErrEmptyName
 	}
 
-	team, err := s.teams.Get(ctx, teamID)
+	if _, err := s.teams.Get(ctx, teamID); err != nil {
+		return repository.Role{}, err
+	}
+	// Includes an archived org or parent team.
+	archived, err := s.archives.TeamArchived(ctx, teamID)
 	if err != nil {
 		return repository.Role{}, err
 	}
-	if team.Archived() {
+	if archived {
 		return repository.Role{}, ErrTeamArchived
 	}
 

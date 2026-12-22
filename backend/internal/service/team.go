@@ -10,15 +10,16 @@ import (
 )
 
 type TeamService struct {
-	orgs  OrgRepository
-	teams TeamRepository
-	links TeamRelations
+	orgs     OrgRepository
+	teams    TeamRepository
+	links    TeamRelations
+	archives Archives
 }
 
 func NewTeamService(
-	orgs OrgRepository, teams TeamRepository, links TeamRelations,
+	orgs OrgRepository, teams TeamRepository, links TeamRelations, archives Archives,
 ) *TeamService {
-	return &TeamService{orgs: orgs, teams: teams, links: links}
+	return &TeamService{orgs: orgs, teams: teams, links: links, archives: archives}
 }
 
 // AddTeam creates a top-level team in orgID.
@@ -47,11 +48,14 @@ func (s *TeamService) AddSubteam(
 		return repository.Team{}, ErrEmptyName
 	}
 
-	parent, err := s.teams.Get(ctx, parentID)
+	if _, err := s.teams.Get(ctx, parentID); err != nil {
+		return repository.Team{}, err
+	}
+	archived, err := s.archives.TeamArchived(ctx, parentID)
 	if err != nil {
 		return repository.Team{}, err
 	}
-	if parent.Archived() {
+	if archived {
 		return repository.Team{}, ErrTeamArchived
 	}
 
@@ -68,12 +72,16 @@ func (s *TeamService) AddSubteam(
 	})
 }
 
+// checkOrg checks the org exists (postgres) and isn't archived (SpiceDB).
 func (s *TeamService) checkOrg(ctx context.Context, orgID uuid.UUID) error {
-	org, err := s.orgs.Get(ctx, orgID)
+	if _, err := s.orgs.Get(ctx, orgID); err != nil {
+		return err
+	}
+	archived, err := s.archives.OrgArchived(ctx, orgID)
 	if err != nil {
 		return err
 	}
-	if org.Archived() {
+	if archived {
 		return ErrOrgArchived
 	}
 	return nil

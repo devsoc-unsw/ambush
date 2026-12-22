@@ -35,23 +35,27 @@ func main() {
 	orgRepo := postgres.NewOrgRepo(pool)
 	teamRepo := postgres.NewTeamRepo(pool)
 	roleRepo := postgres.NewRoleRepo(pool)
+	archives := spicedb.NewArchiveRepo(spice)
 
 	// service makes calls to repo
 	teamSvc := service.NewTeamService(
 		orgRepo,
 		teamRepo,
 		spicedb.NewTeamRepo(spice),
+		archives,
 	)
 
 	roleSvc := service.NewRoleService(
 		teamRepo,
 		roleRepo,
 		spicedb.NewRoleRepo(spice),
+		archives,
 	)
 
 	memberSvc := service.NewMembershipService(
 		roleRepo,
 		spicedb.NewMembershipRepo(spice),
+		archives,
 	)
 
 	// initialise server with handlers

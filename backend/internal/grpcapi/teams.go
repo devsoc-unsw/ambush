@@ -1,5 +1,5 @@
 // Package grpcapi translates between gRPC and the service layer. It serves
-// only ListUserTeams; everything else is HTTP (internal/krej).
+// only ListUserTeams; everything else is HTTP (internal/httpapi).
 package grpcapi
 
 import (

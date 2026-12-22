@@ -3,7 +3,7 @@ syntax = "proto3";
 package ambush.v1;
 
 // TeamService is the only gRPC surface. Everything else, including this
-// lookup, is served over HTTP by internal/krej.
+// lookup, is served over HTTP by internal/httpapi.
 service TeamService {
   // ListUserTeams returns the teams user_id belongs to: teams where they
   // currently hold a role. Archived roles and teams are left out.

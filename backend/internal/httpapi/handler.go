@@ -1,5 +1,5 @@
-// Package krej is ambush's HTTP API for managing teams, roles and role holders.
-package krej
+// Package httpapi is ambush's HTTP API for managing teams, roles and role holders.
+package httpapi
 
 import (
 	"backend/internal/repository"

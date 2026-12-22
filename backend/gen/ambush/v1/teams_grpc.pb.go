@@ -27,7 +27,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // TeamService is the only gRPC surface. Everything else, including this
-// lookup, is served over HTTP by internal/krej.
+// lookup, is served over HTTP by internal/httpapi.
 type TeamServiceClient interface {
 	// ListUserTeams returns the teams user_id belongs to: teams where they
 	// currently hold a role. Archived roles and teams are left out.
@@ -57,7 +57,7 @@ func (c *teamServiceClient) ListUserTeams(ctx context.Context, in *ListUserTeams
 // for forward compatibility.
 //
 // TeamService is the only gRPC surface. Everything else, including this
-// lookup, is served over HTTP by internal/krej.
+// lookup, is served over HTTP by internal/httpapi.
 type TeamServiceServer interface {
 	// ListUserTeams returns the teams user_id belongs to: teams where they
 	// currently hold a role. Archived roles and teams are left out.

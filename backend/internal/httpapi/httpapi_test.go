@@ -1,4 +1,4 @@
-package krej
+package httpapi
 
 import (
 	"context"

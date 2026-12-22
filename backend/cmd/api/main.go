@@ -13,7 +13,7 @@ import (
 
 	ambushv1 "backend/gen/ambush/v1"
 	"backend/internal/grpcapi"
-	"backend/internal/krej"
+	"backend/internal/httpapi"
 	"backend/internal/repository/postgres"
 	"backend/internal/repository/spicedb"
 	"backend/internal/service"
@@ -76,10 +76,10 @@ func main() {
 	// HTTP: the full API.
 	httpSrv := &http.Server{
 		Addr: httpAddr,
-		Handler: krej.Routes(
-			krej.NewTeamHandler(teamSvc),
-			krej.NewRoleHandler(roleSvc),
-			krej.NewMembershipHandler(memberSvc),
+		Handler: httpapi.Routes(
+			httpapi.NewTeamHandler(teamSvc),
+			httpapi.NewRoleHandler(roleSvc),
+			httpapi.NewMembershipHandler(memberSvc),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

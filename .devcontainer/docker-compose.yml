@@ -32,8 +32,8 @@ services:
     depends_on:
       ambush-metadata-postgres:
         condition: service_healthy
-      spicedb-dev:
-        condition: service_started
+      spicedb-schema:
+        condition: service_completed_successfully
     cap_add:
       - SYS_PTRACE
     security_opt:
@@ -52,9 +52,38 @@ services:
       - devsoc-network
     ports:
       - "50067:50051"
+    healthcheck:
+      # SpiceDB's gRPC health service; the -debug image ships the probe
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # Writes ambush.zed into spicedb-dev on every `docker compose up`, so the
+  # object types exist before the backend writes relationships. After editing
+  # the schema, reload it with: docker compose up spicedb-schema
+  # Dev only: `schema write` replaces the whole schema, so never point this at
+  # the shared SpiceDB other apps also use.
+  spicedb-schema:
+    # keep in step with the zed version in .devcontainer/Dockerfile
+    image: authzed/zed:v1.2.1
+    command:
+      - schema
+      - write
+      - /schema/ambush.zed
+      - --endpoint=spicedb-dev:50051
+      - --token=secret-dev-key
+      - --insecure
+    volumes:
+      - ../backend/internal/repository/spicedb/ambush.zed:/schema/ambush.zed:ro
+    networks:
+      - devsoc-network
+    depends_on:
+      spicedb-dev:
+        condition: service_healthy
 
   # Migrate kratos db without thinking
   kratos-migrate:

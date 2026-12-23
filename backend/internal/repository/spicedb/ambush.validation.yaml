@@ -1,0 +1,88 @@
+# Checked by `zed validate` (CI and locally):
+#   zed validate backend/internal/repository/spicedb/ambush.validation.yaml
+# A small fixture world plus assertions for the rules the backend relies on,
+# mainly that archiving cascades (org -> team -> subteam -> role) and hides
+# holders. The service layer's archive checks (spicedb.ArchiveRepo) ask these
+# same is_archived permissions.
+schemaFile: ./ambush.zed
+
+relationships: |-
+  // live org, team "projects" with role "director" held by alice
+  ambush/team:projects#org@ambush/org:live
+  ambush/team:projects#role@ambush/role:director
+  ambush/role:director#team@ambush/team:projects
+  ambush/role:director#holder@user:alice
+
+  // subteam "web" under projects, role "webdev" held by bob
+  ambush/team:web#org@ambush/org:live
+  ambush/team:web#parent@ambush/team:projects
+  ambush/team:web#role@ambush/role:webdev
+  ambush/role:webdev#team@ambush/team:web
+  ambush/role:webdev#holder@user:bob
+
+  // directors lead projects (and so manage web); projects is live's exec team;
+  // live is the admin org for the ambush frontend
+  ambush/team:projects#lead@ambush/role:director#current_holder
+  ambush/org:live#exec_team@ambush/team:projects
+  ambush/frontend:ambush#admin_org@ambush/org:live
+
+  // archived org "dead": its team "old" and role "oldrole" (held by carol)
+  ambush/org:dead#archived@user:*
+  ambush/team:old#org@ambush/org:dead
+  ambush/team:old#role@ambush/role:oldrole
+  ambush/role:oldrole#team@ambush/team:old
+  ambush/role:oldrole#holder@user:carol
+
+  // archived team "gone" in a live org, with subteam "gonesub" whose role
+  // "subrole" is held by dave
+  ambush/team:gone#org@ambush/org:live
+  ambush/team:gone#archived@user:*
+  ambush/team:gonesub#org@ambush/org:live
+  ambush/team:gonesub#parent@ambush/team:gone
+  ambush/team:gonesub#role@ambush/role:subrole
+  ambush/role:subrole#team@ambush/team:gonesub
+  ambush/role:subrole#holder@user:dave
+
+  // directly archived role "retired" in projects, held by erin
+  ambush/team:projects#role@ambush/role:retired
+  ambush/role:retired#team@ambush/team:projects
+  ambush/role:retired#archived@user:*
+  ambush/role:retired#holder@user:erin
+
+assertions:
+  assertTrue:
+    # live memberships
+    - ambush/team:projects#member@user:alice
+    - ambush/team:web#member@user:bob
+    # archiving cascades; any user works as the probe (archived@user:*)
+    - ambush/org:dead#is_archived@user:probe
+    - ambush/team:old#is_archived@user:probe
+    - ambush/role:oldrole#is_archived@user:probe
+    - ambush/team:gonesub#is_archived@user:probe
+    - ambush/role:subrole#is_archived@user:probe
+    - ambush/role:retired#is_archived@user:probe
+    # leads manage their team and its subteams
+    - ambush/team:projects#manage@user:alice
+    - ambush/team:web#manage@user:alice
+    - ambush/role:webdev#manage_holder@user:alice
+    # exec team members are org exec and frontend admins
+    - ambush/org:live#exec@user:alice
+    - ambush/frontend:ambush#admin@user:alice
+  assertFalse:
+    # live things aren't archived
+    - ambush/org:live#is_archived@user:probe
+    - ambush/team:projects#is_archived@user:probe
+    - ambush/role:director#is_archived@user:probe
+    # holders of archived roles (direct or inherited) are hidden
+    - ambush/role:oldrole#current_holder@user:carol
+    - ambush/team:old#member@user:carol
+    - ambush/role:subrole#current_holder@user:dave
+    - ambush/team:gonesub#member@user:dave
+    - ambush/role:retired#current_holder@user:erin
+    - ambush/team:projects#member@user:erin
+    # membership is direct only: a subteam member isn't a parent team member,
+    # so isn't exec or admin either
+    - ambush/team:projects#member@user:bob
+    - ambush/org:live#exec@user:bob
+    - ambush/frontend:ambush#admin@user:bob
+    - ambush/team:projects#manage@user:bob

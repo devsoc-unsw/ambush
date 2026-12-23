@@ -1,3 +1,4 @@
+// Package httpx has small helpers for reading requests and writing JSON responses.
 package httpx
 
 import (

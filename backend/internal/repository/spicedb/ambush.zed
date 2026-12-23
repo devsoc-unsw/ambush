@@ -26,8 +26,9 @@ definition ambush/role {
     relation team: ambush/team
     relation archived: user:*
 
-    permission current_holder = (holder - archived) - team->is_archived
-    permission manage_holder = team->manage - archived
+    permission current_holder = holder - is_archived
+    permission manage_holder = team->manage - is_archived
+    permission is_archived = archived + team->is_archived   // archiving a team or org archives its roles
 }
 
 definition ambush/frontend {

@@ -48,6 +48,32 @@ func (h *TeamHandler) createTeam(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, teamResponse{ID: team.ID, Name: team.Name})
 }
 
+// createSubteam handles POST /api/teams/{team_id}/subteams by creating a new
+// team under team_id, returning the new team's id and name. The org comes from
+// the parent team, so the request doesn't include one.
+func (h *TeamHandler) createSubteam(w http.ResponseWriter, r *http.Request) {
+	// takes the parent's team_id from /api/teams/{team_id}/subteams
+	parentID, ok := httpx.PathUUID(r, "team_id")
+	if !ok {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid team_id")
+		return
+	}
+
+	var req createTeamRequest
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+
+	team, err := h.teams.AddSubteam(r.Context(), parentID, req.Name)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, teamResponse{ID: team.ID, Name: team.Name})
+}
+
 // response structure for a list of teams. Teams is never null, so a user
 // with no teams gets {"teams": []}
 type listTeamsResponse struct {

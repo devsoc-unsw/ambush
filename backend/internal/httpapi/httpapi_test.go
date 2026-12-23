@@ -36,6 +36,9 @@ type fakeTeams struct {
 	// for ListUserTeams
 	teams     []repository.Team
 	gotUserID uuid.UUID
+
+	// for AddSubteam
+	gotParentID uuid.UUID
 }
 
 type fakeRole struct {
@@ -70,6 +73,13 @@ func (f *fakeTeams) AddTeam(
 	return f.team, f.err
 }
 
+func (f *fakeTeams) AddSubteam(
+	_ context.Context, parentID uuid.UUID, name string,
+) (repository.Team, error) {
+	f.called, f.gotParentID, f.gotName = true, parentID, name
+	return f.team, f.err
+}
+
 func (f *fakeTeams) ListUserTeams(
 	_ context.Context, userID uuid.UUID,
 ) ([]repository.Team, error) {
@@ -82,6 +92,19 @@ func (f *fakeMemberships) AddMembership(
 ) error {
 	f.called, f.gotUserID, f.gotRoleID = true, userID, roleID
 	return f.err
+}
+
+// serve sends req through Routes, so tests also check the URL and that the
+// {names} in the route match what the handler reads. Resources a test doesn't
+// use can be nil.
+func serve(
+	req *http.Request, teams TeamService, roles RoleService, members MembershipService,
+) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	Routes(
+		NewTeamHandler(teams), NewRoleHandler(roles), NewMembershipHandler(members),
+	).ServeHTTP(rec, req)
+	return rec
 }
 
 func TestCreateRole(t *testing.T) {
@@ -117,15 +140,10 @@ func TestCreateRole(t *testing.T) {
 			//mimics fake role service
 			fake := &fakeRole{role: repository.Role{ID: roleID, Name: roleName}}
 			fake.err = tc.svcErr
-			h := NewRoleHandler(fake)
 
-			url := "/api/orgs/" + tc.teamID + "/teams"
+			url := "/api/teams/" + tc.teamID + "/roles"
 			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
-			// Set {team_id} in url params
-			req.SetPathValue("team_id", tc.teamID)
-			rec := httptest.NewRecorder()
-
-			h.createRole(rec, req)
+			rec := serve(req, nil, fake, nil)
 
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
@@ -188,15 +206,10 @@ func TestCreateTeam(t *testing.T) {
 			// mimics fake team service
 			fake := &fakeTeams{team: repository.Team{ID: teamID, Name: "eng"}}
 			fake.err = tc.svcErr
-			h := NewTeamHandler(fake)
 
 			url := "/api/orgs/" + tc.orgID + "/teams"
 			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
-			// Set {org_id} in url params
-			req.SetPathValue("org_id", tc.orgID)
-			rec := httptest.NewRecorder()
-
-			h.createTeam(rec, req)
+			rec := serve(req, fake, nil, nil)
 
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
@@ -258,15 +271,10 @@ func TestCreateMembership(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeMemberships{err: tc.svcErr}
-			h := NewMembershipHandler(fake)
 
 			url := "/api/roles/" + tc.roleID + "/holders"
 			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
-			// The router normally fills in {role_id}, but we set it ourselves here
-			req.SetPathValue("role_id", tc.roleID)
-			rec := httptest.NewRecorder()
-
-			h.createMembership(rec, req)
+			rec := serve(req, nil, nil, fake)
 
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
@@ -322,14 +330,10 @@ func TestListUserTeams(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeTeams{teams: tc.teams, err: tc.svcErr}
-			h := NewTeamHandler(fake)
 
 			url := "/api/users/" + tc.userID + "/teams"
 			req := httptest.NewRequest(http.MethodGet, url, nil)
-			req.SetPathValue("user_id", tc.userID)
-			rec := httptest.NewRecorder()
-
-			h.listUserTeams(rec, req)
+			rec := serve(req, fake, nil, nil)
 
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
@@ -358,6 +362,70 @@ func TestListUserTeams(t *testing.T) {
 				got.Teams[0] != (teamResponse{ID: alpha.ID, Name: alpha.Name}) ||
 				got.Teams[1] != (teamResponse{ID: bravo.ID, Name: bravo.Name}) {
 				t.Errorf("teams = %+v, want [alpha bravo] in that order", got.Teams)
+			}
+		})
+	}
+}
+
+// TestCreateSubteam checks the status code createSubteam sends for each
+// outcome, and that the parent team and name reach the service.
+func TestCreateSubteam(t *testing.T) {
+	parentID, teamID := uuid.New(), uuid.New()
+	parent := parentID.String()
+	body := `{"name":"socials"}`
+	noName := `{"name":""}`
+	errNotFound := repository.ErrTeamNotFound
+	errUnknown := errors.New("spicedb unreachable")
+
+	tests := []struct {
+		name     string
+		parentID string
+		body     string
+		svcErr   error
+		want     int
+	}{
+		{"created", parent, body, nil, http.StatusCreated},
+		{"invalid team_id", "not-a-uuid", body, nil, http.StatusBadRequest},
+		{"nil team_id", uuid.Nil.String(), body, nil, http.StatusBadRequest},
+		{"bad json", parent, `{`, nil, http.StatusBadRequest},
+		{"empty name", parent, noName, service.ErrEmptyName, http.StatusBadRequest},
+		{"parent not found", parent, body, errNotFound, http.StatusNotFound},
+		{"parent archived", parent, body, service.ErrTeamArchived, http.StatusConflict},
+		{"org archived", parent, body, service.ErrOrgArchived, http.StatusConflict},
+		{"unexpected error", parent, body, errUnknown, http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeTeams{team: repository.Team{ID: teamID, Name: "socials"}}
+			fake.err = tc.svcErr
+
+			url := "/api/teams/" + tc.parentID + "/subteams"
+			req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(tc.body))
+			rec := serve(req, fake, nil, nil)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body)
+			}
+			// bad input rejected before service is called
+			if tc.svcErr == nil && tc.want == http.StatusBadRequest && fake.called {
+				t.Error("service was called for a request that should fail early")
+			}
+			if tc.want != http.StatusCreated {
+				return
+			}
+
+			// Success case
+			if fake.gotParentID != parentID || fake.gotName != "socials" {
+				t.Errorf("service got (%s, %q), want (%s, %q)",
+					fake.gotParentID, fake.gotName, parentID, "socials")
+			}
+			var got teamResponse
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if got.ID != teamID || got.Name != "socials" {
+				t.Errorf("response = %+v, want id %s and name socials", got, teamID)
 			}
 		})
 	}

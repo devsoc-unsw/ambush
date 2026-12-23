@@ -300,6 +300,8 @@ func TestListUserTeams(t *testing.T) {
 	userID := uuid.New()
 	alpha := repository.Team{ID: uuid.New(), Name: "alpha"}
 	bravo := repository.Team{ID: uuid.New(), Name: "bravo"}
+	user := userID.String()
+	twoTeams, noTeams := []repository.Team{alpha, bravo}, []repository.Team{}
 	errUnknown := errors.New("spicedb unreachable")
 
 	tests := []struct {
@@ -310,11 +312,11 @@ func TestListUserTeams(t *testing.T) {
 		want     int
 		wantBody string
 	}{
-		{"two teams", userID.String(), []repository.Team{alpha, bravo}, nil, http.StatusOK, ""},
-		{"no teams", userID.String(), []repository.Team{}, nil, http.StatusOK, `{"teams":[]}` + "\n"},
+		{"two teams", user, twoTeams, nil, http.StatusOK, ""},
+		{"no teams", user, noTeams, nil, http.StatusOK, `{"teams":[]}` + "\n"},
 		{"invalid user_id", "not-a-uuid", nil, nil, http.StatusBadRequest, ""},
 		{"nil user_id", uuid.Nil.String(), nil, nil, http.StatusBadRequest, ""},
-		{"unexpected error", userID.String(), nil, errUnknown, http.StatusInternalServerError, ""},
+		{"unexpected error", user, nil, errUnknown, http.StatusInternalServerError, ""},
 	}
 
 	for _, tc := range tests {
@@ -322,7 +324,8 @@ func TestListUserTeams(t *testing.T) {
 			fake := &fakeTeams{teams: tc.teams, err: tc.svcErr}
 			h := NewTeamHandler(fake)
 
-			req := httptest.NewRequest(http.MethodGet, "/api/users/"+tc.userID+"/teams", nil)
+			url := "/api/users/" + tc.userID + "/teams"
+			req := httptest.NewRequest(http.MethodGet, url, nil)
 			req.SetPathValue("user_id", tc.userID)
 			rec := httptest.NewRecorder()
 

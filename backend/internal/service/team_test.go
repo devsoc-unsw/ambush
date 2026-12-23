@@ -30,7 +30,9 @@ type fakeTeamRepo struct {
 	gotIDs         []uuid.UUID
 }
 
-func (f *fakeTeamRepo) List(_ context.Context, ids []uuid.UUID) ([]repository.Team, error) {
+func (f *fakeTeamRepo) List(
+	_ context.Context, ids []uuid.UUID,
+) ([]repository.Team, error) {
 	f.listCalled = true
 	f.gotIDs = ids
 	return f.teams, f.err
@@ -48,7 +50,8 @@ func TestListUserTeams_LooksUpSpiceDBIDsInPostgres(t *testing.T) {
 		t.Fatalf("ListUserTeams: %v", err)
 	}
 
-	if len(teams.gotIDs) != len(ids) || teams.gotIDs[0] != ids[0] || teams.gotIDs[1] != ids[1] {
+	if len(teams.gotIDs) != len(ids) ||
+		teams.gotIDs[0] != ids[0] || teams.gotIDs[1] != ids[1] {
 		t.Errorf("postgres got ids %v, want %v", teams.gotIDs, ids)
 	}
 	// postgres decides the order (by name); the service must not reorder

@@ -15,7 +15,9 @@ type MembershipService struct {
 func NewMembershipService(
 	roles RoleRepository, memberships MembershipRepository, archives Archives,
 ) *MembershipService {
-	return &MembershipService{roles: roles, memberships: memberships, archives: archives}
+	return &MembershipService{
+		roles: roles, memberships: memberships, archives: archives,
+	}
 }
 
 func (s *MembershipService) AddMembership(

@@ -22,7 +22,7 @@ type Org struct {
 	Slug       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
+	ArchivedAt *time.Time // display only: see service.Archives
 }
 
 type Team struct {
@@ -30,7 +30,7 @@ type Team struct {
 	Name       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
+	ArchivedAt *time.Time // display only: see service.Archives
 }
 
 type Role struct {
@@ -38,5 +38,5 @@ type Role struct {
 	Name       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-	ArchivedAt *time.Time // display only: SpiceDB decides archive state (service.Archives)
+	ArchivedAt *time.Time // display only: see service.Archives
 }

@@ -51,7 +51,8 @@ func (r *ArchiveRepo) isArchived(
 	})
 	if err != nil {
 		return false, fmt.Errorf(
-			"check %s:%s archived: %w", resource.GetObjectType(), resource.GetObjectId(), err,
+			"check %s:%s archived: %w",
+			resource.GetObjectType(), resource.GetObjectId(), err,
 		)
 	}
 	return resp.GetPermissionship() ==
